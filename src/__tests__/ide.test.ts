@@ -27,9 +27,9 @@ function fixture(source: string | null = '{}\n') {
   put(executable, 'fixture executable - never run');
   return { root, resources, settings, executable, platform: 'win32', app };
 }
-function hubEndpointFixture() {
+function hubEndpointFixture(ideVersion = '2.6.0', commit = '9e3a5da5d6731effd57d47d88bbe5df14ac6ccdd') {
   const f = fixture();
-  put(path.join(f.app, 'product.json'), JSON.stringify({ nameShort: 'Antigravity IDE', applicationName: 'antigravity-ide', ideVersion: '2.6.0', commit: '9e3a5da5d6731effd57d47d88bbe5df14ac6ccdd' }));
+  put(path.join(f.app, 'product.json'), JSON.stringify({ nameShort: 'Antigravity IDE', applicationName: 'antigravity-ide', ideVersion, commit }));
   put(path.join(f.app, 'extensions/antigravity/package.json'), '{}');
   put(path.join(f.app, 'extensions/agy/package.json'), JSON.stringify({ name: 'google-antigravity', publisher: 'google', main: './dist/extension.js' }));
   put(path.join(f.app, 'out/main.js'), 'cloudCodeUrlOverride:this._configurationService.getValue("jetski.cloudCodeUrl");this.makePostRequest("v1internal:fetchAvailableModels",eSt);');
@@ -113,7 +113,7 @@ describe('verified IDE endpoint adapter', () => {
     const launcher = path.join(f.app, 'extensions/agy/vscode/extension.js');
     const originalLauncher = fs.readFileSync(launcher);
     const originalCore = fs.readFileSync(path.join(f.app, 'out/main.js'));
-    expect(inspectIde(f).declaredBy).toBe('core:antigravity-ide-2.6.0');
+    expect(inspectIde(f).declaredBy).toBe('core:antigravity-ide-hub');
     expect(configureIde({ ...f, action: 'apply' })).toMatchObject({ applied: true, ideVersion: '2.6.0', launcherPatched: true });
     const patched = fs.readFileSync(launcher, 'utf8');
     expect(patched.match(/var agyCloudCodeUrl/g)).toHaveLength(1);
@@ -128,6 +128,30 @@ describe('verified IDE endpoint adapter', () => {
     expect(fs.readFileSync(launcher)).toEqual(originalLauncher);
     expect(fs.readFileSync(f.settings, 'utf8')).toBe('{}\n');
     expect(fs.readFileSync(path.join(f.app, 'out/main.js'))).toEqual(originalCore);
+  });
+  it('recognizes IDE 2.7.0 with the same verified hub hook', () => {
+    const f = hubEndpointFixture('2.7.0', '71bedb45923debaf49871bdcb7c7d3a47918e247');
+    const launcher = path.join(f.app, 'extensions/agy/vscode/extension.js');
+    const originalLauncher = fs.readFileSync(launcher);
+    expect(inspectIde(f).declaredBy).toBe('core:antigravity-ide-hub');
+    expect(configureIde({ ...f, action: 'apply' })).toMatchObject({ applied: true, ideVersion: '2.7.0', launcherPatched: true });
+    expect(fs.readFileSync(launcher, 'utf8')).toContain('c.CLOUD_CODE_URL=agyCloudCodeUrl');
+    expect(configureIde({ ...f, action: 'restore' }).launcherRestored).toBe(true);
+    expect(fs.readFileSync(launcher)).toEqual(originalLauncher);
+  });
+  it('recognizes IDE 2.8.0 with the same verified hub hook', () => {
+    const f = hubEndpointFixture('2.8.0', '8dc5315afe097a21a6cb38dda76edc0835dfabfa');
+    const launcher = path.join(f.app, 'extensions/agy/vscode/extension.js');
+    const originalLauncher = fs.readFileSync(launcher);
+    expect(inspectIde(f).declaredBy).toBe('core:antigravity-ide-hub');
+    expect(configureIde({ ...f, action: 'apply' })).toMatchObject({ applied: true, ideVersion: '2.8.0', launcherPatched: true });
+    expect(fs.readFileSync(launcher, 'utf8')).toContain('c.CLOUD_CODE_URL=agyCloudCodeUrl');
+    expect(configureIde({ ...f, action: 'restore' }).launcherRestored).toBe(true);
+    expect(fs.readFileSync(launcher)).toEqual(originalLauncher);
+  });
+  it('still refuses an unlisted IDE 2.7.0 or 2.8.0 release commit', () => {
+    expect(() => inspectIde(hubEndpointFixture('2.7.0', '0'.repeat(40)))).toThrow('UNSUPPORTED_IDE');
+    expect(() => inspectIde(hubEndpointFixture('2.8.0', '0'.repeat(40)))).toThrow('UNSUPPORTED_IDE');
   });
   it('upgrades a launcher patched with the earlier gateway variable (#46)', () => {
     const f = hubEndpointFixture();
@@ -220,7 +244,7 @@ describe('verified IDE endpoint adapter', () => {
     put(product, fs.readFileSync(product, 'utf8').replace('9e3a5da5d6731effd57d47d88bbe5df14ac6ccdd', '895a06674a2fc1c62bc9d2219cd28c254fb80ed7'));
     const launcher = path.join(f.app, 'extensions/agy/vscode/extension.js');
     const originalLauncher = fs.readFileSync(launcher);
-    expect(inspectIde(f).declaredBy).toBe('core:antigravity-ide-2.6.0');
+    expect(inspectIde(f).declaredBy).toBe('core:antigravity-ide-hub');
     expect(configureIde({ ...f, action: 'apply' })).toMatchObject({ applied: true, launcherPatched: true });
     expect(configureIde({ ...f, action: 'restore' }).launcherRestored).toBe(true);
     expect(fs.readFileSync(launcher)).toEqual(originalLauncher);

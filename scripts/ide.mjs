@@ -16,16 +16,24 @@ const MAX_SETTINGS = 4 * 1024 * 1024;
 // launcher, although the bundled extension does not contribute it as a setting.
 // Keep this exception limited to the official release actually inspected.
 const CORE_ENDPOINT_RELEASE = 'ecfbad74d93962fc8ca485d93ab9b4f3d4cb6cf8';
-// IDE 2.6.0 still reads jetski.cloudCodeUrl in the Electron client, but its
-// language-server hub no longer receives --cloud_code_endpoint. The `agy` hub
-// reads CLOUD_CODE_URL instead (#42), which keeps the native Cloud Code catalog
-// and generation path. Keep the exception limited to these release commits and
-// the exact launcher shape checked below.
+// IDE 2.6.0 and later still read jetski.cloudCodeUrl in the Electron client, but
+// their language-server hub no longer receives --cloud_code_endpoint. The `agy`
+// hub reads CLOUD_CODE_URL instead (#42), which keeps the native Cloud Code
+// catalog and generation path. Keep the exception limited to these release
+// commits, versions and the exact launcher shape checked below.
+const HUB_ENDPOINT_VERSIONS = new Set(['2.6.0', '2.7.0', '2.8.0']);
 const HUB_ENDPOINT_RELEASES = new Set([
   // Windows build, verified live in PR #40. macOS reports the same commit (#41).
   '9e3a5da5d6731effd57d47d88bbe5df14ac6ccdd',
   // Linux build reported in #42. Its launcher code matches the same anchor.
   '895a06674a2fc1c62bc9d2219cd28c254fb80ed7',
+  // Windows build 2.7.0: same core setting read and the same hub environment
+  // anchor, verified against the installed launcher before allowing the patch.
+  '71bedb45923debaf49871bdcb7c7d3a47918e247',
+  // Windows build 2.8.0: the core setting read, launcher flags and hub
+  // environment anchor are unchanged from 2.7.0, and the bundled `agy` hub
+  // (1.5.16) still reads CLOUD_CODE_URL. Checked against the installed build.
+  '8dc5315afe097a21a6cb38dda76edc0835dfabfa',
 ]);
 const HUB_ENV_ANCHOR = 'AGY_ENABLE_HUB:"1",ANTIGRAVITY_VSCODE_HOST:"1",ANTIGRAVITY_AUTH_SUCCESS_APP:n.env.uriScheme||"vscode"};';
 const HUB_CLOUD_CODE_MARKER = 'agyCloudCodeUrl';
@@ -202,7 +210,7 @@ function hubLauncherPath(app) {
   return path.join(app, 'extensions/agy/vscode/extension.js');
 }
 function hubEndpointSupport(app, pkg, product) {
-  if (pkg.version !== '1.107.0' || product.ideVersion !== '2.6.0' || !HUB_ENDPOINT_RELEASES.has(product.commit) ||
+  if (pkg.version !== '1.107.0' || !HUB_ENDPOINT_VERSIONS.has(product.ideVersion) || !HUB_ENDPOINT_RELEASES.has(product.commit) ||
       product.nameShort !== 'Antigravity IDE' || product.applicationName !== 'antigravity-ide') return false;
   const manifest = path.join(app, 'extensions/agy/package.json');
   if (!exists(manifest)) return false;
@@ -229,35 +237,35 @@ function hubLauncherBackup(names) {
   const backup = readBounded(path.join(names.directory, 'launcher.original.js'));
   const text = backup?.toString('utf8');
   if (!backup || text.split(HUB_ENV_ANCHOR).length !== 2 || text.includes(HUB_CLOUD_CODE_MARKER) || text.includes(LEGACY_HUB_GATEWAY_MARKER)) {
-    fail('BACKUP_INVALID', 'IDE 2.6.0 launcher backup is missing or changed.');
+    fail('BACKUP_INVALID', 'IDE launcher backup is missing or changed.');
   }
   return backup;
 }
 function syncHubLauncher(info, names) {
-  if (info.declaredBy !== 'core:antigravity-ide-2.6.0') return {};
+  if (info.declaredBy !== 'core:antigravity-ide-hub') return {};
   const filename = hubLauncherPath(info.app);
   const current = readBounded(filename);
-  if (!current) fail('UNSUPPORTED_IDE', 'IDE 2.6.0 language-server launcher was not found.');
+  if (!current) fail('UNSUPPORTED_IDE', 'IDE language-server launcher was not found.');
   const source = current.toString('utf8');
   const backupName = path.join(names.directory, 'launcher.original.js');
   if (source.includes(HUB_CLOUD_CODE_MARKER)) {
     const backup = hubLauncherBackup(names);
     if (!current.equals(hubInjection(backup, HUB_ENV_INJECTION))) {
-      fail('LAUNCHER_CHANGED', 'The IDE 2.6.0 launcher or its saved original was changed after patching. Repair or reinstall the IDE, then apply again.');
+      fail('LAUNCHER_CHANGED', 'The IDE launcher or its saved original was changed after patching. Repair or reinstall the IDE, then apply again.');
     }
     return { launcher: { path: filename, originalHash: hash(backup), patchedHash: hash(current) }, launcherChanged: false };
   }
   if (source.includes(LEGACY_HUB_GATEWAY_MARKER)) {
     const backup = hubLauncherBackup(names);
     if (!current.equals(hubInjection(backup, LEGACY_HUB_ENV_INJECTION))) {
-      fail('LAUNCHER_CHANGED', 'The IDE 2.6.0 launcher was edited after the earlier patch. Restore or reinstall the IDE, then apply again.');
+      fail('LAUNCHER_CHANGED', 'The IDE launcher was edited after the earlier patch. Restore or reinstall the IDE, then apply again.');
     }
     const patched = hubInjection(backup, HUB_ENV_INJECTION);
     atomic(filename, patched);
     return { launcher: { path: filename, originalHash: hash(backup), patchedHash: hash(patched) }, launcherChanged: true };
   }
   if (!source.includes(HUB_ENV_ANCHOR) || source.split(HUB_ENV_ANCHOR).length !== 2) {
-    fail('UNSUPPORTED_IDE', 'IDE 2.6.0 launcher does not contain the verified hub environment hook.');
+    fail('UNSUPPORTED_IDE', 'IDE launcher does not contain the verified hub environment hook.');
   }
   const patched = hubInjection(current, HUB_ENV_INJECTION);
   noLinks(backupName);
@@ -316,7 +324,7 @@ export function inspectIde(options = {}) {
       }
     }
     if (!declaredBy && coreEndpointSupport(app, pkg, product)) declaredBy = 'core:antigravity-ide-2.5.5';
-    if (!declaredBy && hubEndpointSupport(app, pkg, product)) declaredBy = 'core:antigravity-ide-2.6.0';
+    if (!declaredBy && hubEndpointSupport(app, pkg, product)) declaredBy = 'core:antigravity-ide-hub';
     if (!declaredBy) fail('UNSUPPORTED_IDE', `This installation does not declare ${SETTING} or match a verified core endpoint implementation; no files changed.`);
     const userRoot = platform === 'win32' ? path.join(env.APPDATA || path.join(home, 'AppData/Roaming'), product.nameShort)
       : platform === 'darwin' ? path.join(home, 'Library/Application Support', product.nameShort)
@@ -384,7 +392,7 @@ export function configureIde(options = {}) {
     ideVersion: info.ideVersion, endpoint, declaredBy: info.declaredBy };
   const applied = state?.status !== 'restored' && !!state && now.endpoint === state.endpoint;
   if (action === 'check' || action === 'status') {
-    const legacyLauncher = info.declaredBy === 'core:antigravity-ide-2.6.0' &&
+    const legacyLauncher = info.declaredBy === 'core:antigravity-ide-hub' &&
       !!readBounded(hubLauncherPath(info.app))?.toString('utf8').includes(LEGACY_HUB_GATEWAY_MARKER);
     return { ...summary, applied, status: applied ? 'configured' : state?.status === 'active' ? 'conflict' : 'unconfigured',
       managedEndpoint: state?.endpoint, ...(legacyLauncher ? { launcherUpdateNeeded: true } : {}) };
@@ -484,7 +492,7 @@ export async function launchIde(options = {}, hooks = {}) {
   // random process occupying the configured port must never count as ready.
   const start = hooks.startService || (async () => { await exec(process.execPath, args, { windowsHide: true, timeout: 30000, maxBuffer: 256 * 1024 }); });
   await start({ port: state.port, dataDir: options.dataDir });
-  const env = info.declaredBy === 'core:antigravity-ide-2.6.0' ? { ...process.env, CLOUD_CODE_URL: state.endpoint } : undefined;
+  const env = info.declaredBy === 'core:antigravity-ide-hub' ? { ...process.env, CLOUD_CODE_URL: state.endpoint } : undefined;
   const launch = hooks.launch || (async () => {
     // This is the interactive IDE, not the background service: SW_HIDE leaves
     // Electron's first restored window invisible on Windows.

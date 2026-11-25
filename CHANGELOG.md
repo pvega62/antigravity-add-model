@@ -10,6 +10,7 @@ Release history preserved from the project README. Historical entries describe t
 - `proxy:start -- --open` opens the browser manager with a single-use sign-in code that is valid for one minute, and no longer prints the management URL. Without `--open` the URL is printed as before. A service started by an earlier version must be stopped and started again before `--open` works.
 - The gateway login page falls back to `/` for a `next` value whose path starts with two slashes.
 - For IDE 2.6.0, `ide:restore` writes only that installation's launcher, and both restore and re-apply require the saved original to match the patched launcher. A mismatch stops `ide:apply` with `LAUNCHER_CHANGED`; repair or reinstall the IDE, then apply again.
+- Recognize IDE 2.7.0 and 2.8.0 from their release commits. Both keep the verified core setting read, the same launcher flags and the same hub environment anchor, and the bundled `agy` hub still reads `CLOUD_CODE_URL`. Any other commit stays `UNSUPPORTED_IDE` before files change.
 
 ### Unreleased — Windows update check timeout
 

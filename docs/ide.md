@@ -5,11 +5,13 @@ have different runtimes. Use these commands for the IDE; use `deploy.mjs` for th
 standalone app. The IDE adapter changes the verified `jetski.cloudCodeUrl` user
 setting and starts an independent local proxy. It does not replace vendor code.
 
-The verified releases are **Antigravity IDE 2.5.5** and **2.6.0**, both based on
+The verified releases are **Antigravity IDE 2.5.5**, **2.6.0**, **2.7.0** and
+**2.8.0**, all based on
 **VS Code 1.107.0**. `ide:check` reports these separately as `ideVersion` and
-`version`. IDE 2.6.0 keeps the `jetski.cloudCodeUrl` setting and also copies that
-loopback URL into the hub process as `CLOUD_CODE_URL`. Its language server
-is the downloaded `agy` hub, not the 2.5.5 `--cloud_code_endpoint` launcher.
+`version`. IDE 2.6.0 and later keep the `jetski.cloudCodeUrl` setting and also
+copy that loopback URL into the hub process as `CLOUD_CODE_URL`. Their language
+server is the downloaded `agy` hub, not the 2.5.5 `--cloud_code_endpoint`
+launcher.
 With `CLOUD_CODE_URL` the hub sends account setup, the model catalog and
 generation through the proxy, so the native Google models stay in the picker
 next to saved models.
@@ -55,7 +57,7 @@ requires the proxy to be running.
 Preflight requires recognized Antigravity product metadata and an unpacked
 `app/out/main.js` entry point. It accepts an extension that declares
 `jetski.cloudCodeUrl`, the inspected IDE 2.5.5 core implementation, or the
-inspected IDE 2.6.0 hub launcher. The 2.5.5 release
+inspected IDE 2.6.0, 2.7.0 and 2.8.0 hub launcher. The 2.5.5 release
 uses the setting internally without declaring it in the extension manifest;
 preflight verifies its release commit, product/extension identity and both core
 and language-server endpoint code. Unsupported layouts fail before settings change.
