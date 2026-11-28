@@ -44,6 +44,9 @@
     "model:mcp": "node scripts/model-delegation-mcp.mjs",
     "workers-ai:setup": "node scripts/workers-ai.mjs",
     "patch:check": "node scripts/deploy.mjs --check",
+    "patch:open": "node scripts/deploy.mjs --launch",
+    "app:check": "node scripts/desktop.mjs check",
+    "app:launch": "node scripts/desktop.mjs launch",
     "patch:restore": "node scripts/deploy.mjs --restore",
     "test:integration": "node scripts/integration-smoke.mjs"
   },

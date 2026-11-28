@@ -2,6 +2,16 @@
 
 Release history preserved from the project README. Historical entries describe the behavior of their release; see [compatibility and recovery](docs/compatibility.md) for current installation guidance.
 
+### Unreleased — Desktop app launcher
+
+- Add `npm run app:launch` (`scripts/desktop.mjs launch`), the desktop counterpart of `ide:launch`. It starts the owned proxy on port 50999, then opens the standalone Electron app with `CLOUD_CODE_URL` set to that endpoint, so the model catalog and generation go through the proxy without changing vendor files. `npm run app:check` inspects the installation without starting anything.
+- The launcher refuses the VS Code-based IDE layout (`app/out`) and points at `ide:launch` instead. It accepts `--resources`, `--executable`, `--port`, and `--data-dir`.
+
+### Unreleased — Open the app after patching
+
+- `deploy.mjs --launch` opens the patched standalone app after a successful install, and `npm run app:launch` opens an already patched installation. The launcher refuses to start an app this installer does not manage and prints the saved-model path when no custom models exist yet.
+- The Windows `repatch.bat` wrapper now passes `--launch`, so building and patching a release ends with the desktop app open. `--check` and `--restore` never start it.
+
 ### Unreleased — Local hardening
 
 - Text attachments are resolved with the same local file URL check as the request translators. File URLs that name another host are rejected in both places.

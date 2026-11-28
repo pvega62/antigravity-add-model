@@ -588,6 +588,7 @@ export function parseArgs(argv) {
       if (!argv[index + 1] || argv[index + 1].startsWith('--')) fail('USAGE', '--resources requires a path.');
       options.resources = argv[++index];
     } else if (arg === '--check') options.check = true;
+    else if (arg === '--launch') options.launch = true;
     else if (arg === '--restore') options.restore = true;
     else if (arg === '--patch-language-server') options.patchLanguageServer = true;
     else if (arg === '--help' || arg === '-h') options.help = true;
@@ -602,11 +603,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     const options = parseArgs(process.argv.slice(2));
     if (options.help)
       console.log(
-        'Usage: node scripts/deploy.mjs [--resources PATH] [--check|--restore] [--patch-language-server]\nClose Antigravity before applying/restoring; reopen it manually afterward.',
+        'Usage: node scripts/deploy.mjs [--resources PATH] [--check|--restore] [--launch] [--patch-language-server]\nClose Antigravity before applying/restoring; --launch opens it again after a successful patch.',
       );
     else {
       if (!options.check)
-        console.log('Close Antigravity before deploying. This installer does not stop or launch applications.');
+        console.log('Close Antigravity before deploying. This installer does not stop applications.');
       if (
         !options.check &&
         !options.restore &&
@@ -622,7 +623,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       if (result.backup) console.log(`Original backup: ${result.backup}`);
       if (result.binaryMode === 'fixed')
         console.log('The recognized language-server endpoint requires local proxy port 50999.');
-      if (!options.check)
+      if (!options.check && !options.restore && options.launch) {
+        const { launchApp } = await import('./launch-app.mjs');
+        const opened = await launchApp({ resources: result.resources });
+        console.log(`Opened ${opened.executable}.`);
+        if (!opened.modelsSaved) console.log('No saved custom models yet. Add one in Settings → Models.');
+      } else if (!options.check)
         console.log('Reopen Antigravity manually. Runtime behavior still needs verification in the app.');
     }
   } catch (error) {

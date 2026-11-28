@@ -5,7 +5,7 @@ if errorlevel 1 (
   popd
   exit /b 1
 )
-node "%~dp0scripts\deploy.mjs" %*
+node "%~dp0scripts\deploy.mjs" %* --launch
 set "patchExit=%errorlevel%"
 popd
 exit /b %patchExit%

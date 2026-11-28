@@ -153,6 +153,14 @@ node scripts/deploy.mjs
 
 The first command checks compatibility without changing the installation. The second applies the addon. Reopen Antigravity after a successful deployment.
 
+Pass `--launch` to open the app as soon as the patch succeeds. On Windows, `repatch.bat` builds, patches, and opens it in one step:
+
+```sh
+node scripts/deploy.mjs --launch
+```
+
+The app must still be closed while files are replaced. To reopen a patched installation without starting a second proxy, run `node scripts/launch-app.mjs`.
+
 If automatic detection cannot find your app, use the same explicit path for both commands:
 
 ```sh
@@ -165,10 +173,11 @@ node scripts/deploy.mjs --resources "/path/to/Antigravity/resources"
 <details>
 <summary><strong>Platform wrappers and the optional Windows endpoint patch</strong></summary>
 
-The wrappers call the same installer and accept the same arguments.
+The wrappers call the same installer and accept the same arguments, including `--launch`.
 
 | Platform | Wrapper |
 | --- | --- |
+| Windows (build, patch, open) | `repatch.bat` |
 | Windows / PowerShell | `./deploy.ps1` |
 | macOS standalone app | `bash deploy.sh` |
 | Linux | `bash deploy_linux.sh` |
@@ -183,6 +192,17 @@ Some recognized Windows language-server binaries bypass the configurable model-l
 This option requires port **50999** and participates in backup/rollback. It is specific to recognized Windows binaries. See [Windows endpoint patching](docs/compatibility.md#optional-windows-language-server-endpoint-patch).
 
 </details>
+
+### 3. Launch the desktop app against the proxy (optional)
+
+`app:launch` is the desktop counterpart of `ide:launch`. It starts the owned proxy on port 50999 and opens the Electron app with `CLOUD_CODE_URL` set to that endpoint, so vendor files stay untouched:
+
+```sh
+npm run app:check
+npm run app:launch
+```
+
+The app passes the variable to its language server, which handles the model catalog and generation. Use either this route or the patched route, not both: a patched app starts its own proxy on the same port. `app:launch` accepts `--port`, `--data-dir`, `--resources`, and `--executable`. Check that the picker lists your saved models; this route mirrors the verified IDE hub behaviour but is not yet verified on every desktop release.
 
 ## Add your first model
 
