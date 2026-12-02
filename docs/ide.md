@@ -5,8 +5,8 @@ have different runtimes. Use these commands for the IDE; use `deploy.mjs` for th
 standalone app. The IDE adapter changes the verified `jetski.cloudCodeUrl` user
 setting and starts an independent local proxy. It does not replace vendor code.
 
-The verified releases are **Antigravity IDE 2.5.5**, **2.6.0**, **2.7.0** and
-**2.8.0**, all based on
+The verified releases are **Antigravity IDE 2.5.5**, **2.6.0**, **2.7.0**,
+**2.8.0** and **2.9.0**, all based on
 **VS Code 1.107.0**. `ide:check` reports these separately as `ideVersion` and
 `version`. IDE 2.6.0 and later keep the `jetski.cloudCodeUrl` setting and also
 copy that loopback URL into the hub process as `CLOUD_CODE_URL`. Their language
@@ -57,7 +57,11 @@ requires the proxy to be running.
 Preflight requires recognized Antigravity product metadata and an unpacked
 `app/out/main.js` entry point. It accepts an extension that declares
 `jetski.cloudCodeUrl`, the inspected IDE 2.5.5 core implementation, or the
-inspected IDE 2.6.0, 2.7.0 and 2.8.0 hub launcher. The 2.5.5 release
+inspected IDE 2.6.0, 2.7.0, 2.8.0 and 2.9.0 hub launcher. Each hub release
+carries its own verified environment anchor and injection: 2.9.0 added
+`AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP_ENV` to the literal and reaches the
+vscode API through a different handle, so the patch lands on that release's own
+hook. The 2.5.5 release
 uses the setting internally without declaring it in the extension manifest;
 preflight verifies its release commit, product/extension identity and both core
 and language-server endpoint code. Unsupported layouts fail before settings change.

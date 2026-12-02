@@ -2,6 +2,11 @@
 
 Release history preserved from the project README. Historical entries describe the behavior of their release; see [compatibility and recovery](docs/compatibility.md) for current installation guidance.
 
+### Unreleased — Antigravity IDE 2.9.0
+
+- Recognize IDE 2.9.0 (Windows build, commit `0218207…`) and re-apply the hub endpoint after the update. The previous allowlist stopped at 2.8.0, so `ide:apply` failed with `UNSUPPORTED_IDE` and every launcher script fell back to the plain IDE without the proxy.
+- 2.9.0 changed the hub environment literal: it adds `AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP_ENV` between `AGY_ENABLE_HUB` and `ANTIGRAVITY_VSCODE_HOST`, wraps the line, and reaches the vscode API through the `l` handle instead of `n`. Each verified release now carries its own anchor and injection, so the injection lands in the right scope instead of being rejected or misplaced. The bundled `agy` hub (1.5.20) still reads `CLOUD_CODE_URL`. Any unlisted commit or moved hook stays `UNSUPPORTED_IDE` before files change.
+
 ### Unreleased — Desktop app launcher
 
 - Add `npm run app:launch` (`scripts/desktop.mjs launch`), the desktop counterpart of `ide:launch`. It starts the owned proxy on port 50999, then opens the standalone Electron app with `CLOUD_CODE_URL` set to that endpoint, so the model catalog and generation go through the proxy without changing vendor files. `npm run app:check` inspects the installation without starting anything.

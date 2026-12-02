@@ -19,30 +19,53 @@ const CORE_ENDPOINT_RELEASE = 'ecfbad74d93962fc8ca485d93ab9b4f3d4cb6cf8';
 // IDE 2.6.0 and later still read jetski.cloudCodeUrl in the Electron client, but
 // their language-server hub no longer receives --cloud_code_endpoint. The `agy`
 // hub reads CLOUD_CODE_URL instead (#42), which keeps the native Cloud Code
-// catalog and generation path. Keep the exception limited to these release
-// commits, versions and the exact launcher shape checked below.
-const HUB_ENDPOINT_VERSIONS = new Set(['2.6.0', '2.7.0', '2.8.0']);
-const HUB_ENDPOINT_RELEASES = new Set([
-  // Windows build, verified live in PR #40. macOS reports the same commit (#41).
-  '9e3a5da5d6731effd57d47d88bbe5df14ac6ccdd',
-  // Linux build reported in #42. Its launcher code matches the same anchor.
-  '895a06674a2fc1c62bc9d2219cd28c254fb80ed7',
-  // Windows build 2.7.0: same core setting read and the same hub environment
-  // anchor, verified against the installed launcher before allowing the patch.
-  '71bedb45923debaf49871bdcb7c7d3a47918e247',
-  // Windows build 2.8.0: the core setting read, launcher flags and hub
-  // environment anchor are unchanged from 2.7.0, and the bundled `agy` hub
-  // (1.5.16) still reads CLOUD_CODE_URL. Checked against the installed build.
-  '8dc5315afe097a21a6cb38dda76edc0835dfabfa',
-]);
-const HUB_ENV_ANCHOR = 'AGY_ENABLE_HUB:"1",ANTIGRAVITY_VSCODE_HOST:"1",ANTIGRAVITY_AUTH_SUCCESS_APP:n.env.uriScheme||"vscode"};';
+// catalog and generation path. Each entry pins the releases to one exact
+// launcher shape, so an unknown build is still refused before files change.
 const HUB_CLOUD_CODE_MARKER = 'agyCloudCodeUrl';
-const HUB_ENV_INJECTION = 'if(!c.CLOUD_CODE_URL){var agyCloudCodeUrl=n.workspace.getConfiguration().get("jetski.cloudCodeUrl");if(typeof agyCloudCodeUrl==="string"&&/^http:\\/\\/127\\.0\\.0\\.1:\\d+$/.test(agyCloudCodeUrl))c.CLOUD_CODE_URL=agyCloudCodeUrl}';
 // Earlier releases injected AGY_LLM_GATEWAY_URL. That puts the hub in LLM-gateway
 // mode, whose model list replaces the native Google models (#46). Apply upgrades
 // it from the saved original launcher.
 const LEGACY_HUB_GATEWAY_MARKER = 'agyGatewayUrl';
-const LEGACY_HUB_ENV_INJECTION = 'if(!c.AGY_LLM_GATEWAY_URL){var agyGatewayUrl=n.workspace.getConfiguration().get("jetski.cloudCodeUrl");if(typeof agyGatewayUrl==="string"&&/^http:\\/\\/127\\.0\\.0\\.1:\\d+$/.test(agyGatewayUrl))c.AGY_LLM_GATEWAY_URL=agyGatewayUrl}';
+const HUB_LAUNCHERS = [
+  {
+    // IDE 2.6.0 - 2.8.0 build the hub environment with the `n` handle and read
+    // the setting through `n.workspace`.
+    versions: ['2.6.0', '2.7.0', '2.8.0'],
+    releases: [
+      // Windows build, verified live in PR #40. macOS reports the same commit (#41).
+      '9e3a5da5d6731effd57d47d88bbe5df14ac6ccdd',
+      // Linux build reported in #42. Its launcher code matches the same anchor.
+      '895a06674a2fc1c62bc9d2219cd28c254fb80ed7',
+      // Windows build 2.7.0: same core setting read and the same hub environment
+      // anchor, verified against the installed launcher before allowing the patch.
+      '71bedb45923debaf49871bdcb7c7d3a47918e247',
+      // Windows build 2.8.0: the core setting read, launcher flags and hub
+      // environment anchor are unchanged from 2.7.0, and the bundled `agy` hub
+      // (1.5.16) still reads CLOUD_CODE_URL. Checked against the installed build.
+      '8dc5315afe097a21a6cb38dda76edc0835dfabfa',
+    ],
+    anchor: 'AGY_ENABLE_HUB:"1",ANTIGRAVITY_VSCODE_HOST:"1",ANTIGRAVITY_AUTH_SUCCESS_APP:n.env.uriScheme||"vscode"};',
+    injection: 'if(!c.CLOUD_CODE_URL){var agyCloudCodeUrl=n.workspace.getConfiguration().get("jetski.cloudCodeUrl");if(typeof agyCloudCodeUrl==="string"&&/^http:\\/\\/127\\.0\\.0\\.1:\\d+$/.test(agyCloudCodeUrl))c.CLOUD_CODE_URL=agyCloudCodeUrl}',
+    legacyInjection: 'if(!c.AGY_LLM_GATEWAY_URL){var agyGatewayUrl=n.workspace.getConfiguration().get("jetski.cloudCodeUrl");if(typeof agyGatewayUrl==="string"&&/^http:\\/\\/127\\.0\\.0\\.1:\\d+$/.test(agyGatewayUrl))c.AGY_LLM_GATEWAY_URL=agyGatewayUrl}',
+  },
+  {
+    // IDE 2.9.0 inserts the remote-auth bootstrap variable between AGY_ENABLE_HUB
+    // and ANTIGRAVITY_VSCODE_HOST, wraps the line, and reaches the vscode API
+    // through `l.workspace`. The `agy` hub (1.5.20) still reads CLOUD_CODE_URL.
+    // Anchor on the tail of the environment literal, which stays unique and is
+    // independent of the line ending.
+    versions: ['2.9.0'],
+    releases: [
+      '021820754b38bd33967f549fa46e3962c493e320',
+    ],
+    anchor: 'ANTIGRAVITY_AUTH_SUCCESS_APP:l.env.uriScheme||"vscode"};',
+    injection: 'if(!c.CLOUD_CODE_URL){var agyCloudCodeUrl=l.workspace.getConfiguration().get("jetski.cloudCodeUrl");if(typeof agyCloudCodeUrl==="string"&&/^http:\\/\\/127\\.0\\.0\\.1:\\d+$/.test(agyCloudCodeUrl))c.CLOUD_CODE_URL=agyCloudCodeUrl}',
+    legacyInjection: null,
+  },
+];
+function hubLauncherProfile(ideVersion, commit) {
+  return HUB_LAUNCHERS.find(profile => profile.versions.includes(ideVersion) && profile.releases.includes(commit)) || null;
+}
 const exec = promisify(execFile);
 function fail(code, message) { throw Object.assign(new Error(`${code}: ${message}`), { code }); }
 function exists(filename) {
@@ -210,7 +233,8 @@ function hubLauncherPath(app) {
   return path.join(app, 'extensions/agy/vscode/extension.js');
 }
 function hubEndpointSupport(app, pkg, product) {
-  if (pkg.version !== '1.107.0' || !HUB_ENDPOINT_VERSIONS.has(product.ideVersion) || !HUB_ENDPOINT_RELEASES.has(product.commit) ||
+  const profile = hubLauncherProfile(product.ideVersion, product.commit);
+  if (pkg.version !== '1.107.0' || !profile ||
       product.nameShort !== 'Antigravity IDE' || product.applicationName !== 'antigravity-ide') return false;
   const manifest = path.join(app, 'extensions/agy/package.json');
   if (!exists(manifest)) return false;
@@ -228,46 +252,52 @@ function hubEndpointSupport(app, pkg, product) {
     launcherText.includes('"--app_data_dir=antigravity"') &&
     launcherText.includes('`--csrf_token=${this.csrfToken}`') &&
     launcherText.includes('AGY_ENABLE_HUB:"1"') &&
-    launcherText.includes(HUB_ENV_ANCHOR);
+    launcherText.split(profile.anchor).length === 2;
 }
-function hubInjection(original, injection) {
-  return Buffer.from(original.toString('utf8').replace(HUB_ENV_ANCHOR, HUB_ENV_ANCHOR + injection));
+function hubProfile(info) {
+  return hubLauncherProfile(info.product?.ideVersion, info.product?.commit) ||
+    fail('UNSUPPORTED_IDE', 'IDE launcher release is not verified.');
 }
-function hubLauncherBackup(names) {
+function hubInjection(original, injection, profile) {
+  return Buffer.from(original.toString('utf8').replace(profile.anchor, profile.anchor + injection));
+}
+function hubLauncherBackup(names, profile) {
   const backup = readBounded(path.join(names.directory, 'launcher.original.js'));
   const text = backup?.toString('utf8');
-  if (!backup || text.split(HUB_ENV_ANCHOR).length !== 2 || text.includes(HUB_CLOUD_CODE_MARKER) || text.includes(LEGACY_HUB_GATEWAY_MARKER)) {
+  if (!backup || text.split(profile.anchor).length !== 2 || text.includes(HUB_CLOUD_CODE_MARKER) || text.includes(LEGACY_HUB_GATEWAY_MARKER)) {
     fail('BACKUP_INVALID', 'IDE launcher backup is missing or changed.');
   }
   return backup;
 }
 function syncHubLauncher(info, names) {
   if (info.declaredBy !== 'core:antigravity-ide-hub') return {};
+  const profile = hubProfile(info);
   const filename = hubLauncherPath(info.app);
   const current = readBounded(filename);
   if (!current) fail('UNSUPPORTED_IDE', 'IDE language-server launcher was not found.');
   const source = current.toString('utf8');
   const backupName = path.join(names.directory, 'launcher.original.js');
   if (source.includes(HUB_CLOUD_CODE_MARKER)) {
-    const backup = hubLauncherBackup(names);
-    if (!current.equals(hubInjection(backup, HUB_ENV_INJECTION))) {
+    const backup = hubLauncherBackup(names, profile);
+    if (!current.equals(hubInjection(backup, profile.injection, profile))) {
       fail('LAUNCHER_CHANGED', 'The IDE launcher or its saved original was changed after patching. Repair or reinstall the IDE, then apply again.');
     }
     return { launcher: { path: filename, originalHash: hash(backup), patchedHash: hash(current) }, launcherChanged: false };
   }
   if (source.includes(LEGACY_HUB_GATEWAY_MARKER)) {
-    const backup = hubLauncherBackup(names);
-    if (!current.equals(hubInjection(backup, LEGACY_HUB_ENV_INJECTION))) {
+    if (!profile.legacyInjection) fail('UNSUPPORTED_IDE', 'IDE launcher carries an injection this release does not upgrade.');
+    const backup = hubLauncherBackup(names, profile);
+    if (!current.equals(hubInjection(backup, profile.legacyInjection, profile))) {
       fail('LAUNCHER_CHANGED', 'The IDE launcher was edited after the earlier patch. Restore or reinstall the IDE, then apply again.');
     }
-    const patched = hubInjection(backup, HUB_ENV_INJECTION);
+    const patched = hubInjection(backup, profile.injection, profile);
     atomic(filename, patched);
     return { launcher: { path: filename, originalHash: hash(backup), patchedHash: hash(patched) }, launcherChanged: true };
   }
-  if (!source.includes(HUB_ENV_ANCHOR) || source.split(HUB_ENV_ANCHOR).length !== 2) {
+  if (source.split(profile.anchor).length !== 2) {
     fail('UNSUPPORTED_IDE', 'IDE launcher does not contain the verified hub environment hook.');
   }
-  const patched = hubInjection(current, HUB_ENV_INJECTION);
+  const patched = hubInjection(current, profile.injection, profile);
   noLinks(backupName);
   atomic(backupName, current);
   try {
@@ -280,12 +310,15 @@ function syncHubLauncher(info, names) {
 }
 function restoreHubLauncher(info, state, names) {
   if (!state?.launcher) return false;
+  const profile = hubLauncherProfile(info.product?.ideVersion, info.product?.commit);
+  if (!profile) return false;
   // Only this installation's launcher is ever written, and only with the original it was patched from.
   const filename = hubLauncherPath(info.app);
   const backup = readBounded(path.join(names.directory, 'launcher.original.js'));
   const current = readBounded(filename);
   if (!backup || !current || hash(backup) !== state.launcher.originalHash || hash(current) !== state.launcher.patchedHash) return false;
-  if (![HUB_ENV_INJECTION, LEGACY_HUB_ENV_INJECTION].some(injection => current.equals(hubInjection(backup, injection)))) return false;
+  const injections = [profile.injection, profile.legacyInjection].filter(Boolean);
+  if (!injections.some(injection => current.equals(hubInjection(backup, injection, profile)))) return false;
   atomic(filename, backup);
   return true;
 }

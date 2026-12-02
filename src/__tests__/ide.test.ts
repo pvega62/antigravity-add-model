@@ -27,6 +27,15 @@ function fixture(source: string | null = '{}\n') {
   put(executable, 'fixture executable - never run');
   return { root, resources, settings, executable, platform: 'win32', app };
 }
+/** The hub environment literal each verified release builds before it spawns `agy`. */
+const HUB_LAUNCHER_ANCHORS: Record<string, string> = {
+  '2.6.0-2.8.0':
+    'AGY_ENABLE_HUB:"1",ANTIGRAVITY_VSCODE_HOST:"1",ANTIGRAVITY_AUTH_SUCCESS_APP:n.env.uriScheme||"vscode"};',
+  // 2.9.0 adds the remote-auth bootstrap variable, wraps the literal and reaches
+  // the vscode API through the `l` handle.
+  '2.9.0':
+    'AGY_ENABLE_HUB:"1",[Gd.AGY_REQUIRE_AUTHENTICATED_UI_BOOTSTRAP_ENV]:"1",ANTIGRAVITY_VSCODE_HOST:"1",\r\nANTIGRAVITY_AUTH_SUCCESS_APP:l.env.uriScheme||"vscode"};',
+};
 function hubEndpointFixture(ideVersion = '2.6.0', commit = '9e3a5da5d6731effd57d47d88bbe5df14ac6ccdd') {
   const f = fixture();
   put(path.join(f.app, 'product.json'), JSON.stringify({ nameShort: 'Antigravity IDE', applicationName: 'antigravity-ide', ideVersion, commit }));
@@ -37,13 +46,13 @@ function hubEndpointFixture(ideVersion = '2.6.0', commit = '9e3a5da5d6731effd57d
     '["--hub"',
     '"--app_data_dir=antigravity"',
     '`--csrf_token=${this.csrfToken}`',
-    'AGY_ENABLE_HUB:"1",ANTIGRAVITY_VSCODE_HOST:"1",ANTIGRAVITY_AUTH_SUCCESS_APP:n.env.uriScheme||"vscode"};',
+    HUB_LAUNCHER_ANCHORS[ideVersion] ?? HUB_LAUNCHER_ANCHORS['2.6.0-2.8.0'],
   ].join(','));
   return f;
 }
 /** The launcher text written by releases before #46, which used the gateway variable. */
 function legacyGatewayLauncher(original: Buffer) {
-  const anchor = 'AGY_ENABLE_HUB:"1",ANTIGRAVITY_VSCODE_HOST:"1",ANTIGRAVITY_AUTH_SUCCESS_APP:n.env.uriScheme||"vscode"};';
+  const anchor = HUB_LAUNCHER_ANCHORS['2.6.0-2.8.0'];
   return original.toString('utf8').replace(anchor, anchor + 'if(!c.AGY_LLM_GATEWAY_URL){var agyGatewayUrl=n.workspace.getConfiguration().get("jetski.cloudCodeUrl");if(typeof agyGatewayUrl==="string"&&/^http:\\/\\/127\\.0\\.0\\.1:\\d+$/.test(agyGatewayUrl))c.AGY_LLM_GATEWAY_URL=agyGatewayUrl}');
 }
 function coreEndpointFixture() {
@@ -149,9 +158,33 @@ describe('verified IDE endpoint adapter', () => {
     expect(configureIde({ ...f, action: 'restore' }).launcherRestored).toBe(true);
     expect(fs.readFileSync(launcher)).toEqual(originalLauncher);
   });
-  it('still refuses an unlisted IDE 2.7.0 or 2.8.0 release commit', () => {
+  it('recognizes IDE 2.9.0 with its shifted hub environment hook', () => {
+    const f = hubEndpointFixture('2.9.0', '021820754b38bd33967f549fa46e3962c493e320');
+    const launcher = path.join(f.app, 'extensions/agy/vscode/extension.js');
+    const originalLauncher = fs.readFileSync(launcher);
+    expect(inspectIde(f).declaredBy).toBe('core:antigravity-ide-hub');
+    expect(configureIde({ ...f, action: 'apply' })).toMatchObject({ applied: true, ideVersion: '2.9.0', launcherPatched: true });
+    const patched = fs.readFileSync(launcher, 'utf8');
+    expect(patched.match(/var agyCloudCodeUrl/g)).toHaveLength(1);
+    expect(patched).toContain('c.CLOUD_CODE_URL=agyCloudCodeUrl');
+    // 2.9.0 wraps the environment literal, so the injected code must close over `l`.
+    expect(patched).toContain('agyCloudCodeUrl=l.workspace.getConfiguration()');
+    expect(patched).not.toContain('AGY_LLM_GATEWAY_URL');
+    expect(configureIde({ ...f, action: 'apply' }).status).toBe('unchanged');
+    expect(configureIde({ ...f, action: 'status' }).launcherUpdateNeeded).toBeUndefined();
+    expect(configureIde({ ...f, action: 'restore' }).launcherRestored).toBe(true);
+    expect(fs.readFileSync(launcher)).toEqual(originalLauncher);
+  });
+  it('still refuses an unlisted IDE 2.7.0, 2.8.0 or 2.9.0 release commit', () => {
     expect(() => inspectIde(hubEndpointFixture('2.7.0', '0'.repeat(40)))).toThrow('UNSUPPORTED_IDE');
     expect(() => inspectIde(hubEndpointFixture('2.8.0', '0'.repeat(40)))).toThrow('UNSUPPORTED_IDE');
+    expect(() => inspectIde(hubEndpointFixture('2.9.0', '0'.repeat(40)))).toThrow('UNSUPPORTED_IDE');
+  });
+  it('refuses an IDE 2.9.0 launcher whose environment hook moved', () => {
+    const f = hubEndpointFixture('2.9.0', '021820754b38bd33967f549fa46e3962c493e320');
+    const launcher = path.join(f.app, 'extensions/agy/vscode/extension.js');
+    fs.writeFileSync(launcher, fs.readFileSync(launcher, 'utf8').replace('l.env.uriScheme', 'm.env.uriScheme'));
+    expect(() => inspectIde(f)).toThrow('UNSUPPORTED_IDE');
   });
   it('upgrades a launcher patched with the earlier gateway variable (#46)', () => {
     const f = hubEndpointFixture();
